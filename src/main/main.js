@@ -1,7 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, Tray, Menu, nativeImage, screen, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, Tray, Menu, nativeImage, screen } = require('electron');
 // Geliştirme sürümü kurulu Orbit'in ayarlarına ve tek-örnek kilidine dokunmasın
 if (!app.isPackaged) app.setPath('userData', app.getPath('userData') + ' Dev');
 const log = require('./services/log');
@@ -13,7 +13,6 @@ const installer = require('./services/installer');
 const assistant = require('./ai/assistant');
 const rgb = require('./services/rgb');
 const memory = require('./services/memory');
-const growth = require('./services/growth');
 const siteDl = require('./services/site-downloader');
 const updater = require('./services/updater');
 const inventory = require('./services/inventory');
@@ -140,9 +139,8 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 
-const remote = require('./services/remote');
-// Arayüz olayı: bu penceredeki arayüze ve (uzaktan yönetim açıksa) orbit.wexon.dev'deki arayüze
-const send = (channel, payload) => { remote.publish(channel, payload); return win && !win.isDestroyed() && win.webContents.send(channel, payload); };
+// Arayüz olayı: bu penceredeki arayüze iletilir
+const send = (channel, payload) => win && !win.isDestroyed() && win.webContents.send(channel, payload);
 installer.on('progress', (p) => {
   send('install:progress', p);
   if (p.status === 'done' && p.name) memory.noteInstall(p.name);
@@ -374,7 +372,6 @@ async function setSettings(patch) {
   store.patch('settings', rest);
   store.flush();
   if ('startWithWindows' in rest) await applyStartup();
-  if ('remoteControl' in rest) await syncRemote();
   if ('bridgeEnabled' in rest && bridge) await (rest.bridgeEnabled ? bridge.start() : bridge.stop()).catch((e) => log.warn('Köprü', e));
   if ('rgbEngine' in rest) rgb.restore();
   if (rest.theme && win) {
@@ -393,58 +390,6 @@ handle('history:get', () => store.get('history'));
 
 // ---------- Asistan ----------
 handle('ai:chat', (history) => assistant.chat(history, { emit: send }));
-
-// ---------- Wexon: Growth OS (arayüz Orbit'te, veri Growth OS sunucusunda) ----------
-handle('growth:status', () => growth.status());
-handle('growth:profiles', () => growth.profiles());
-handle('growth:open', (tenantId, pin) => growth.open(tenantId, pin));
-handle('growth:set-pin', (tenantId, pin, current) => growth.setPin(tenantId, pin, current));
-handle('growth:message', (id) => growth.message(id));
-handle('growth:message-action', (id, body) => growth.messageAction(id, body || {}));
-handle('growth:lead-delete', (id) => growth.deleteLead(id));
-handle('growth:templates', () => growth.templates());
-handle('growth:template-save', (t) => growth.saveTemplate(t || {}));
-handle('growth:template-delete', (id) => growth.deleteTemplate(id));
-handle('growth:campaign-stop', (id) => growth.stopCampaign(id));
-handle('growth:queue-control', (a) => growth.queueControl(a));
-handle('growth:export', async (opts) => {
-  const r = await dialog.showSaveDialog(win, { title: 'Müşterileri Excel olarak kaydet', defaultPath: path.join(app.getPath('documents'), `musteriler-${new Date().toISOString().slice(0, 10)}.xlsx`), filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
-  if (r.canceled || !r.filePath) return null;
-  fs.writeFileSync(r.filePath, await growth.exportLeads(opts || {}));
-  shell.showItemInFolder(r.filePath);
-  return r.filePath;
-});
-// WhatsApp'ı hazır mesajla açar (yalnızca rakamlardan oluşan numara; masaüstü uygulaması yoksa wa.me)
-handle('growth:open-whatsapp', async (digits, text) => {
-  if (!/^\d{8,15}$/.test(String(digits))) throw new Error('Geçersiz WhatsApp numarası');
-  const t = encodeURIComponent(String(text || '').slice(0, 1500));
-  try { await shell.openExternal(`whatsapp://send?phone=${digits}&text=${t}`); return 'app'; }
-  catch { await shell.openExternal(`https://wa.me/${digits}?text=${t}`); return 'web'; }
-});
-handle('growth:settings', () => growth.settings());
-handle('growth:save-settings', (p) => growth.saveSettings(p || {}));
-handle('growth:whatsapp', () => growth.whatsapp());
-handle('growth:whatsapp-action', (a) => growth.whatsappAction(a));
-handle('growth:import', (url) => growth.importData(url));
-handle('growth:go-live', (url) => growth.goLive(url).finally(syncRemote));
-handle('growth:go-local', () => growth.goLocal().finally(syncRemote));
-// Uzaktan yönetim (orbit.wexon.dev): yalnızca kullanıcı açarsa ve canlı veritabanı bağlıysa
-function syncRemote() {
-  return remote.sync({ handlers: HANDLERS, url: require('./growth-server').liveUrl, version: app.getVersion(), pc: os.hostname() }).catch((e) => log.warn('Uzaktan yönetim', e));
-}
-handle('remote:status', () => remote.status());
-// Web sürümü (Vercel) için PROFIL_PIN_OZETLERI değerini panoya kopyalar (yalnızca scrypt özetleri)
-handle('growth:copy-pin-digest', () => { clipboard.writeText(growth.pinDigest()); return true; });
-handle('growth:sending', (on) => (on === undefined ? growth.sending() : growth.setSending(on)));
-handle('growth:lock', () => growth.lock());
-handle('growth:overview', () => growth.overview());
-handle('growth:leads', (opts) => growth.leads(opts || {}));
-handle('growth:lead', (id, patch) => growth.updateLead(id, patch || {}));
-handle('growth:campaigns', () => growth.campaigns());
-handle('growth:campaign', (o) => growth.startCampaign(o || {}));
-handle('growth:queue', () => growth.queue());
-handle('growth:draft', (ids) => growth.draft(ids));
-handle('growth:moderate', (ids, action, message) => growth.moderate(ids, action, message));
 
 // ---------- Wexon: Site İndirici ----------
 const SITES_ROOT = () => path.join(app.getPath('documents'), 'Orbit Siteler');
@@ -569,8 +514,7 @@ if (!app.requestSingleInstanceLock()) {
     rgb.restore();
     inventory.get().catch((e) => log.warn('Envanter', e));
     startAutomation();
-    syncRemote();
   });
 }
-app.on('before-quit', () => { quitting = true; store.flush(); memory.flush(); require('./growth-server').stop(); rgb.shutdown(); esp32.disconnect(); bridge?.stop(); });
+app.on('before-quit', () => { quitting = true; store.flush(); memory.flush(); rgb.shutdown(); esp32.disconnect(); bridge?.stop(); });
 app.on('window-all-closed', () => app.quit());

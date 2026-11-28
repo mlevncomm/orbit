@@ -1,8 +1,8 @@
 // Orbit hafızası: kullanıcıyı tanır ve sürekli öğrenir.
 //
 // - Yalnızca bu bilgisayarda, userData/memory.json içinde Windows hesabıyla şifreli (safeStorage/DPAPI) saklanır.
-// - Kaynaklar: elle eklenen notlar, Orbit kullanımı (kurulumlar, ışık tercihleri, donanım, ayarlar),
-//   asistan sohbetleri (Claude ile bilgi çıkarma) ve Growth OS özetleri. Her kaynak ayrı açılıp kapatılabilir.
+// - Kaynaklar: elle eklenen notlar, Orbit kullanımı (kurulumlar, ışık tercihleri, donanım, ayarlar)
+//   ve asistan sohbetleri (Claude ile bilgi çıkarma). Her kaynak ayrı açılıp kapatılabilir.
 // - Hassas bilgi (API anahtarı, şifre, kart / IBAN numarası, özel anahtar) hafızaya HİÇ yazılmaz.
 // - Asistan her yanıttan önce mesajla en ilgili bilgileri sistem istemine alır.
 const fs = require('fs');
@@ -14,7 +14,7 @@ const log = require('./log');
 const FILE = () => path.join(app.getPath('userData'), 'memory.json');
 const MAX_ITEMS = 600;
 const CATS = { kimlik: 'Kimlik', is: 'İş & Projeler', tercih: 'Tercihler', bilgisayar: 'Bilgisayar', aliskanlik: 'Alışkanlıklar', not: 'Notlar' };
-const SOURCES = { elle: 'Elle', kullanim: 'Orbit kullanımı', sohbet: 'Sohbet', growth: 'Growth OS' };
+const SOURCES = { elle: 'Elle', kullanim: 'Orbit kullanımı', sohbet: 'Sohbet' };
 
 // Hafızaya asla girmemesi gerekenler
 const SENSITIVE = [
@@ -30,7 +30,7 @@ let data = null;
 let saveTimer = null;
 
 function blank() {
-  return { v: 1, items: [], sources: { elle: true, kullanim: true, sohbet: true, growth: true }, counters: { presets: {}, installs: [] }, lastLearn: 0 };
+  return { v: 1, items: [], sources: { elle: true, kullanim: true, sohbet: true }, counters: { presets: {}, installs: [] }, lastLearn: 0 };
 }
 
 function load() {
@@ -173,11 +173,6 @@ function noteEsp32(st) {
   const fw = st.device ? ` (firmware ${st.device.fw || '?'} v${st.device.ver || '?'})` : '';
   remember(`ESP32 kartı var, Orbit ile ${st.port} portundan bağlanıyor${fw}.`, { cat: 'bilgisayar', source: 'kullanim', key: 'esp32' });
 }
-function noteGrowth(summary) {
-  if (!summary?.tenantName) return;
-  remember(`Growth OS (${summary.tenantName}): ${summary.leads ?? '?'} müşteri adayı, ${summary.pending ?? 0} onay bekleyen WhatsApp taslağı, bugün ${summary.sentToday ?? 0} mesaj gönderildi (${day()}).`,
-    { cat: 'is', source: 'growth', key: 'growth:' + summary.tenantName });
-}
 
 // ---------- Sohbetten öğrenme (Claude) ----------
 const EXTRACT = `Sen bir hafıza çıkarıcısın. Kullanıcı ile Orbit asistanı arasındaki son konuşmayı oku ve KULLANICI hakkında
@@ -220,6 +215,6 @@ function flush() { if (saveTimer) saveNow(); }
 
 module.exports = {
   remember, list, update, remove, clear, setSources, state, relevant, promptBlock, isSensitive,
-  noteSystem, noteInstall, notePreset, noteSettings, noteEsp32, noteGrowth, learnFromChat, flush, CATS, SOURCES,
+  noteSystem, noteInstall, notePreset, noteSettings, noteEsp32, learnFromChat, flush, CATS, SOURCES,
   _reset: () => { data = null; },
 };

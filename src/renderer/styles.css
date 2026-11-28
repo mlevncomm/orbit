@@ -695,22 +695,8 @@ button.stat { cursor: pointer; }
 .brand-name { display: grid; line-height: 1.05; }
 .brand-name small { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .02em; }
 
-/* Wexon */
-.wx-tabs { margin: -8px 0 16px; }
-.wx-profiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.wx-profile { display: grid; justify-items: start; gap: 6px; padding: 22px; border-radius: var(--r-lg); text-align: left; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--edge); outline: 2px solid transparent; outline-offset: -2px; transition: transform .12s, outline-color .15s; }
-.wx-profile:hover { transform: translateY(-2px); }
-.wx-profile.on { outline-color: var(--pa); }
-.wx-profile b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
-.wx-profile small { color: var(--muted); font-size: 13.5px; }
-.wx-letter { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; font-size: 24px; font-weight: 700; color: var(--pa); background: var(--pc); box-shadow: 0 12px 24px -12px var(--pc); margin-bottom: 6px; }
-.wx-pin { margin-top: 14px; max-width: 420px; }
-.wx-pin .input { margin-top: 12px; font-size: 26px; letter-spacing: .5em; text-align: center; height: 60px; }
+/* Wexon · Site Klonlayıcı */
 .wx-av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; background: var(--surface); color: var(--ink-2); font-weight: 600; }
-.wx-leads .input.sm { max-width: 170px; }
-.wx-note { min-width: 160px; }
-.wx-msg { font-family: var(--font); font-size: 14.5px; line-height: 1.55; min-height: 110px; }
-.wx-job .card-head { align-items: center; }
 .wx-site-opts { margin-top: 12px; gap: 18px; }
 .wx-site-opts .field { display: flex; align-items: center; gap: 8px; }
 .wx-site-opts .input.sm { width: 80px; }
@@ -770,31 +756,3 @@ button.stat { cursor: pointer; }
 @media (max-width: 1100px) { .brand-name small { display: none; } .pill { padding: 0 12px; font-size: 14px; } }
 /* Orta genişlikte altı ana bölüm sığsın: marka adı gizlenir, hap butonlar sıkışır */
 @media (max-width: 1000px) { .brand-name { display: none; } .pill { height: 40px; padding: 0 10px; font-size: 13.5px; } }
-
-
-.wx-qr { width: 240px; height: 240px; border-radius: 16px; background: #fff; padding: 10px; justify-self: start; }
-
-/* Growth OS: profil logoları, PIN, mesaj penceresi */
-.wx-logo { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; margin-bottom: 8px; overflow: hidden;
-  background: var(--pc); color: var(--pa); font-size: 26px; font-weight: 700; box-shadow: 0 14px 28px -14px var(--pc); }
-.wx-logo img { width: 72%; height: 72%; object-fit: contain; }
-.wx-profile[data-wx-pick="tnt_aquails"] .wx-logo { background: #05070c; }
-.wx-profile[data-wx-pick="tnt_aquails"] .wx-logo img { width: 100%; height: 100%; }
-.wx-profile[data-wx-pick="tnt_wexon_dev"] .wx-logo { background: #071311; }
-.wx-lock { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
-.wx-pin { margin-top: 14px; max-width: 560px; }
-.wx-pin .input { font-size: 20px; letter-spacing: .3em; height: 52px; }
-.wx-modal { width: min(760px, 100%); }
-.wx-modal .modal-head { align-items: flex-start; }
-.wm-drafts { display: grid; gap: 6px; }
-.wm-draft { display: grid; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); outline: 2px solid transparent; outline-offset: -2px; }
-.wm-draft.on { outline-color: var(--black); }
-.wm-draft span { font-size: 13px; color: var(--muted); }
-.wx-pin .input::placeholder { letter-spacing: normal; font-size: 15px; }
-
-/* Web sürümü (orbit.wexon.dev): kurulum akışı paneli ve masaüstüne özgü düğmeler yok */
-html.web-limited .feed, html.web-limited .top-actions [data-action="toggle-feed"], html.web-limited .top-actions [data-focus-search] { display: none !important; }
-html.web-limited .shell { grid-template-columns: 232px minmax(0, 1fr); }
-@media (max-width: 1240px) { html.web-limited .shell { grid-template-columns: 200px minmax(0, 1fr); } }
-@media (max-width: 1000px) { html.web-limited .shell { grid-template-columns: 66px minmax(0, 1fr); } }
-@media (max-width: 760px) { html.web-limited .shell { grid-template-columns: minmax(0, 1fr); } }

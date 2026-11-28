@@ -7,7 +7,7 @@ async function memLoad() {
 }
 api.memory.onChanged((st) => { M.state = st; if (S.page === 'assistant' && S.asstTab === 'memory' && !document.activeElement?.matches('input,textarea')) renderPage(); });
 
-const SRC_ICON = { elle: 'plus', kullanim: 'activity', sohbet: 'sparkles', growth: 'zap' };
+const SRC_ICON = { elle: 'plus', kullanim: 'activity', sohbet: 'sparkles' };
 const ago = (t) => {
   const d = Math.round((Date.now() - t) / 60000);
   return d < 1 ? 'az önce' : d < 60 ? `${d} dk önce` : d < 1440 ? `${Math.round(d / 60)} sa önce` : new Date(t).toLocaleDateString('tr-TR');

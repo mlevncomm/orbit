@@ -34,13 +34,7 @@ const SECTIONS = [
     { label: 'Wi-Fi paneli', icon: 'globe', page: 'esp32', anchor: 'esp-wifi' },
   ] },
   { id: 'wexon', label: 'Wexon', icon: 'wexon', items: [
-    { group: 'Satış', label: 'Özet', icon: 'grid', page: 'wexon', set: () => wxTab('ozet'), on: () => W.tab === 'ozet' },
-    { label: 'Müşteriler', icon: 'users', page: 'wexon', set: () => wxTab('musteriler'), on: () => W.tab === 'musteriler' },
-    { label: 'Müşteri Bul', icon: 'mappin', page: 'wexon', set: () => wxTab('bul'), on: () => W.tab === 'bul' },
-    { label: 'WhatsApp', icon: 'message', page: 'wexon', set: () => wxTab('whatsapp'), on: () => W.tab === 'whatsapp', badge: () => W.overview?.pending || W.queue?.pendingJobs?.length, hot: true },
-    { label: 'Şablonlar', icon: 'star', page: 'wexon', set: () => wxTab('sablonlar'), on: () => W.tab === 'sablonlar' },
-    { label: 'Ayarlar ve WhatsApp', icon: 'settings', page: 'wexon', set: () => wxTab('ayarlar'), on: () => W.tab === 'ayarlar' },
-    { group: 'Web stüdyosu', label: 'Site Klonlayıcı', icon: 'globe', page: 'wexon', set: () => wxTab('site'), on: () => W.tab === 'site' },
+    { group: 'Web stüdyosu', label: 'Site Klonlayıcı', icon: 'globe', page: 'wexon', anchor: '' },
   ] },
   { id: 'asistan', label: 'Asistan', icon: 'sparkles', items: [
     { label: 'Sohbet', icon: 'sparkles', page: 'assistant', set: () => (S.asstTab = 'chat'), on: () => S.asstTab !== 'memory' },
@@ -54,17 +48,6 @@ const SECTIONS = [
     { label: 'Kurulum geçmişi', icon: 'refresh', page: 'settings', anchor: 'history' },
   ] },
 ];
-// Web sürümü (orbit.wexon.dev): bilgisayardaki Orbit açıksa tüm menüler birebir (uzaktan yönetim);
-// kapalıysa yalnızca satış ekranları (WEB_LIMITED)
-const WEB = Boolean(api.web);
-let WEB_LIMITED = false;
-if (WEB) document.documentElement.classList.add('web');
-function limitToSales() {
-  WEB_LIMITED = true;
-  SECTIONS.splice(0, SECTIONS.length, ...SECTIONS.filter((s) => s.id === 'wexon'));
-  SECTIONS[0].items = SECTIONS[0].items.filter((i) => !i.group?.startsWith('Web stüdyosu') && i.label !== 'Site Klonlayıcı');
-  document.documentElement.classList.add('web-limited');
-}
 // Eski düz liste (başka yerlerde sayfa adı / simgesi için)
 const NAV = SECTIONS.flatMap((s) => s.items.map((i) => ({ id: i.page, label: i.label, icon: i.icon })));
 const sectionOf = (page) => SECTIONS.find((s) => s.items.some((i) => i.page === page)) || SECTIONS[0];
@@ -224,7 +207,7 @@ function scrollToAnchor(anchor) {
 }
 
 function navigate(page) {
-  if (!PAGES[page] || (WEB_LIMITED && page !== 'wexon')) page = WEB_LIMITED ? 'wexon' : 'dashboard';
+  if (!PAGES[page]) page = 'dashboard';
   if (S.page !== page) S.sub = null;
   S.page = page;
   saveUi({ page });
@@ -698,9 +681,6 @@ PAGES.settings = () => {
         <h3>Başlangıç ve arka plan</h3>
         ${sw('startWithWindows', 'Windows açılınca arka planda başlat', 'Son RGB görünümün her açılışta otomatik geri gelir.')}
         ${sw('minimizeToTray', 'Kapatınca sistem tepsisine küçült', 'Işık efektleri ve güncelleme denetimi çalışmaya devam eder.')}
-        ${WEB
-          ? `<p class="note">${I('globe', 14)}<span>Bu sayfa ${h(api.remoteInfo().pc || 'bilgisayarın')} üzerindeki Orbit'i uzaktan yönetiyor. Uzaktan yönetimi yalnızca masaüstü Orbit'ten kapatabilirsin.</span></p>`
-          : sw('remoteControl', 'Uzaktan yönetim (orbit.wexon.dev)', 'Açıkken orbit.wexon.dev\'den bu bilgisayardaki Orbit\'i yönetebilirsin: program kurma, ışıklar, ESP32, klonlama. Canlı veritabanı (Wexon › Ayarlar) bağlı olmalı. Yeniden başlatma ve dosya açma uzaktan yapılamaz.')}
       </div>
       <div class="card form" data-anchor="update">
         <h3>Güncellemeler ve hakkında</h3>
@@ -1143,19 +1123,7 @@ window.addEventListener('unhandledrejection', (e) => { window.__orbitErrors++; a
 
 // Açılış, TÜM betikler (lights.js, esp32.js) yüklendikten sonra başlar: aksi halde kayıtlı sayfa
 // (ör. ESP32) henüz tanımlanmamışken çizilmeye çalışılıyordu (yarış durumu).
-/** Web sürümü açılışı: yalnızca ayarlar ve Wexon sayfası (kurulum, donanım, güncelleme yüklenmez) */
-async function initWeb() {
-  S.settings = await api.settings.get();
-  document.documentElement.dataset.theme = S.settings.theme;
-  S.update = { state: 'idle' };
-  S.version = 'web';
-  S.page = 'wexon';
-  hydrateIcons();
-  renderChrome(); renderPage();
-}
-
 async function init() {
-  if (WEB && !(await api.remoteCheck())) { limitToSales(); return initWeb(); }
   S.settings = await api.settings.get();
   const ui = await api.ui.get().catch(() => ({}));
   if (ui.cat) S.cat = ui.cat;
