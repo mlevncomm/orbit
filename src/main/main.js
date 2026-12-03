@@ -14,6 +14,7 @@ const assistant = require('./ai/assistant');
 const rgb = require('./services/rgb');
 const memory = require('./services/memory');
 const siteDl = require('./services/site-downloader');
+const siteNext = require('./services/site-nextjs');
 const updater = require('./services/updater');
 const inventory = require('./services/inventory');
 const bootstrap = require('./services/bootstrap');
@@ -393,25 +394,68 @@ handle('ai:chat', (history) => assistant.chat(history, { emit: send }));
 
 // ---------- Wexon: Site İndirici ----------
 const SITES_ROOT = () => path.join(app.getPath('documents'), 'Orbit Siteler');
+const assertUnderSitesRoot = (target) => {
+  const root = path.resolve(SITES_ROOT());
+  const full = path.resolve(String(target || ''));
+  if (!full.startsWith(root + path.sep) || !fs.existsSync(full)) throw new Error('Geçersiz yol');
+  return full;
+};
 siteDl.on('status', (st) => send('site:status', st));
+siteNext.on('status', (st) => send('site:nextjs-status', st));
 siteDl.on('done', (st) => {
-  const list = [{ url: st.url, host: st.host, dir: st.dir, zip: st.zip, state: st.state, pages: st.pages, assets: st.assets, bytes: st.bytes, errors: st.errors, similarity: st.similarity?.avg ?? null, at: Date.now() }, ...(store.get('siteDownloads') || [])].slice(0, 20);
+  const list = [{
+    url: st.url, host: st.host, dir: st.dir, zip: st.zip, state: st.state,
+    pages: st.pages, assets: st.assets, bytes: st.bytes, errors: st.errors,
+    similarity: st.similarity?.avg ?? null,
+    nextjsDir: st.nextjs?.dir || null,
+    nextjsInstalled: !!st.nextjs?.installed,
+    at: Date.now(),
+  }, ...(store.get('siteDownloads') || [])].slice(0, 20);
   store.set('siteDownloads', list);
   send('site:history', list);
 });
 handle('site:start', (url, opts) => siteDl.start(url, opts || {}));
 handle('site:cancel', () => siteDl.cancel());
 handle('site:status', () => siteDl.status());
-handle('site:history', () => (store.get('siteDownloads') || []).filter((x) => fs.existsSync(x.dir) || (x.zip && fs.existsSync(x.zip))));
+handle('site:history', () => (store.get('siteDownloads') || [])
+  .filter((x) => fs.existsSync(x.dir) || (x.zip && fs.existsSync(x.zip)))
+  .map((x) => {
+    const inferred = `${x.dir}-nextjs`;
+    const nextjsDir = x.nextjsDir && fs.existsSync(path.join(x.nextjsDir, 'package.json'))
+      ? x.nextjsDir
+      : fs.existsSync(path.join(inferred, 'package.json')) ? inferred : null;
+    return { ...x, nextjsDir, nextjsInstalled: nextjsDir ? fs.existsSync(path.join(nextjsDir, 'node_modules', 'next')) : false };
+  }));
 // Yalnızca "Belgeler\Orbit Siteler" altındaki klasör / zip / index.html açılabilir
 handle('site:open', (target, what) => {
-  const root = SITES_ROOT();
-  const full = path.resolve(String(target || ''));
-  if (!full.startsWith(root + path.sep) || !fs.existsSync(full)) throw new Error('Geçersiz yol');
+  const full = assertUnderSitesRoot(target);
   if (what === 'index') { const idx = path.join(full, 'index.html'); return shell.openPath(fs.existsSync(idx) ? idx : full); }
   if (what === 'show') return shell.showItemInFolder(full);
   if (what === 'file' && !/\.png$/i.test(full)) throw new Error('Geçersiz dosya');
   return shell.openPath(full);
+});
+handle('site:nextjs-build', async (dir) => {
+  const full = assertUnderSitesRoot(dir);
+  const res = await siteNext.convertToNextjs(full, { install: true });
+  const list = (store.get('siteDownloads') || []).map((x) => (
+    path.resolve(x.dir) === full ? { ...x, nextjsDir: res.dir, nextjsInstalled: !!res.installed } : x
+  ));
+  store.set('siteDownloads', list);
+  send('site:history', list);
+  return res;
+});
+handle('site:nextjs-dev', async (dir) => {
+  const full = assertUnderSitesRoot(dir);
+  const res = await siteNext.startDev(full);
+  if (res?.url && /^http:\/\/localhost:\d+$/.test(res.url)) shell.openExternal(res.url);
+  return res;
+});
+handle('site:nextjs-stop', () => siteNext.stopDev());
+handle('site:nextjs-status', () => siteNext.devStatus());
+handle('site:nextjs-open', () => {
+  const cur = siteNext.devStatus();
+  if (!cur.running || !cur.url || !/^http:\/\/localhost:\d+$/.test(cur.url)) throw new Error('Çalışan Next.js sunucusu yok');
+  return shell.openExternal(cur.url);
 });
 
 // ---------- Hafıza ----------
@@ -516,5 +560,5 @@ if (!app.requestSingleInstanceLock()) {
     startAutomation();
   });
 }
-app.on('before-quit', () => { quitting = true; store.flush(); memory.flush(); rgb.shutdown(); esp32.disconnect(); bridge?.stop(); });
+app.on('before-quit', () => { quitting = true; store.flush(); memory.flush(); rgb.shutdown(); esp32.disconnect(); bridge?.stop(); siteNext.stopDev().catch(() => {}); });
 app.on('window-all-closed', () => app.quit());

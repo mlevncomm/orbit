@@ -31,32 +31,37 @@ test('yerel yollar: sayfa index.html, sorgu dizesi özetle, CDN _harici altına'
   assert.equal(H.localPath(new URL('https://site.com/img/a%20b.png'), host, false), 'img/a b.png');
 });
 
-test('göreli bağlantı ve robots.txt kuralları', () => {
+test('göreli bağlantı, varlık çözümü ve sayfa tespiti', () => {
   assert.equal(H.rel('blog/yazi/index.html', 'css/s.css'), '../../css/s.css');
   assert.equal(H.rel('index.html', 'img/a.png'), './img/a.png');
   assert.equal(H.rel('index.html', 'hakkimizda/index.html', '#ekip'), './hakkimizda/index.html#ekip');
-  const rules = H.robots('User-agent: Googlebot\nDisallow: /yok\n\nUser-agent: *\nDisallow: /admin\nDisallow: /tmp/*\n');
-  assert.deepEqual(rules, [{ allow: false, pat: '/admin' }, { allow: false, pat: '/tmp/*' }]);
-  assert.equal(H.allowed(rules, '/admin/giris'), false);
-  assert.equal(H.allowed(rules, '/tmp/x'), false);
-  assert.equal(H.allowed(rules, '/yok'), true, 'yalnızca * kuralları geçerli');
-  // pentayazilim.com: "/*?page=" tüm siteyi DEĞİL yalnızca sayfalama adreslerini yasaklar
-  const penta = H.robots('User-agent: *\n\n\n\nDisallow: /*?page=\nDisallow: /*?filter=\n\nSitemap: https://x/sitemap.xml\n');
-  assert.equal(H.allowed(penta, '/'), true);
-  assert.equal(H.allowed(penta, '/hizmetler'), true);
-  assert.equal(H.allowed(penta, '/blog?page=2'), false);
-  // "$" son, Allow önceliği (en uzun eşleşme), boş Disallow, ortak grup
-  const r2 = H.robots('User-agent: a\nUser-agent: *\nDisallow: /*.pdf$\nDisallow: /ozel/\nAllow: /ozel/acik\nDisallow:\n');
-  assert.equal(H.allowed(r2, '/dosya.pdf'), false);
-  assert.equal(H.allowed(r2, '/dosya.pdf?x=1'), true);
-  assert.equal(H.allowed(r2, '/ozel/gizli'), false);
-  assert.equal(H.allowed(r2, '/ozel/acik/sayfa'), true);
+  assert.equal(H.robots, undefined);
+  assert.equal(H.allowed, undefined);
   // HTML varlıkları çözülür; srcset'teki data: adresi dosya sanılmaz
   assert.equal(H.unent('/m/b&amp;C-webp.webp?x=1&#38;y=2'), '/m/b&C-webp.webp?x=1&y=2');
   assert.deepEqual(H.srcsetUrls('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7 1x, /a,b.png 2x, /c.png 3x'), ['/a,b.png', '/c.png']);
   assert.deepEqual(H.htmlRefs('<img src="/m/b&amp;C.webp" srcset="data:image/gif;base64,R0lG 1x">').map((r) => r.raw), ['/m/b&C.webp']);
   assert.equal(H.isPageLike(new URL('https://s.com/img/a.png')), false);
   assert.equal(H.isPageLike(new URL('https://s.com/iletisim')), true);
+});
+
+test('genişletilmiş HTML kaynakları: iframe, SVG, object, data-bg, tek tırnaklı style ve meta', () => {
+  const html = `
+    <iframe src="/embed/panel"></iframe>
+    <picture><source srcset="/img/hero.avif 1x, /img/hero@2x.avif 2x"><img data-bg="url('/img/card.webp')" data-background-image="/img/banner.jpg"></picture>
+    <svg><image href="/img/icon.svg" /><use xlink:href="/img/sprite.svg#star" /></svg>
+    <object data="/docs/brochure.pdf"></object>
+    <div style='background-image:url("/img/inline.png")'></div>
+    <meta content="https://cdn.site.com/og.png" property="og:image">
+  `;
+  const refs = H.htmlRefs(html);
+  const pages = refs.filter((r) => r.kind === 'page').map((r) => r.raw);
+  const assets = refs.filter((r) => r.kind === 'asset').map((r) => r.raw);
+  assert.deepEqual(pages, ['/embed/panel']);
+  for (const a of ['/img/hero.avif', '/img/hero@2x.avif', '/img/card.webp', '/img/banner.jpg', '/img/icon.svg', '/img/sprite.svg#star', '/docs/brochure.pdf', '/img/inline.png', 'https://cdn.site.com/og.png']) {
+    assert.ok(assets.includes(a), `missing asset ref: ${a}`);
+  }
+  assert.ok(!assets.some((a) => /^url\(/i.test(a)), 'raw url(...) should not be added as an asset literal');
 });
 
 test('www. olan ve olmayan adres aynı site', () => {
