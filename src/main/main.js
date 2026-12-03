@@ -429,7 +429,18 @@ handle('site:history', () => (store.get('siteDownloads') || [])
 // Yalnızca "Belgeler\Orbit Siteler" altındaki klasör / zip / index.html açılabilir
 handle('site:open', (target, what) => {
   const full = assertUnderSitesRoot(target);
-  if (what === 'index') { const idx = path.join(full, 'index.html'); return shell.openPath(fs.existsSync(idx) ? idx : full); }
+  if (what === 'index') {
+    const idx = path.join(full, 'index.html');
+    if (fs.existsSync(idx)) return shell.openPath(idx);
+    try {
+      const ozet = JSON.parse(fs.readFileSync(path.join(full, '_orbit-ozet.json'), 'utf8'));
+      if (ozet?.baslangicSayfa) {
+        const candidate = path.resolve(full, ...String(ozet.baslangicSayfa).replace(/\\/g, '/').split('/'));
+        if (candidate.startsWith(full + path.sep) && fs.existsSync(candidate)) return shell.openPath(candidate);
+      }
+    } catch {}
+    return shell.openPath(full);
+  }
   if (what === 'show') return shell.showItemInFolder(full);
   if (what === 'file' && !/\.png$/i.test(full)) throw new Error('Geçersiz dosya');
   return shell.openPath(full);

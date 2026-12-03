@@ -384,16 +384,36 @@ async function convertToNextjs(cloneDir, opts = {}) {
   const { htmlFiles, assetFiles } = walkCloneDir(cloneDir);
   if (!htmlFiles.length) throw new Error('Klon klasöründe HTML sayfası bulunamadı');
 
+  let startPage = opts.startPage ? String(opts.startPage).replace(/\\/g, '/').replace(/^\/+/, '') : null;
+  if (!startPage) {
+    try {
+      const ozet = JSON.parse(fs.readFileSync(path.join(cloneDir, '_orbit-ozet.json'), 'utf8'));
+      if (ozet?.baslangicSayfa) startPage = String(ozet.baslangicSayfa).replace(/\\/g, '/').replace(/^\/+/, '');
+    } catch {}
+  }
+
+  const isRootIdx = (p) => p.toLowerCase() === 'index.html' || p.toLowerCase() === 'index.htm';
   htmlFiles.sort((a, b) => {
-    const aRoot = a.toLowerCase() === 'index.html' || a.toLowerCase() === 'index.htm';
-    const bRoot = b.toLowerCase() === 'index.html' || b.toLowerCase() === 'index.htm';
+    const aRoot = isRootIdx(a);
+    const bRoot = isRootIdx(b);
     if (aRoot !== bRoot) return aRoot ? -1 : 1;
+    const aStart = startPage && a === startPage;
+    const bStart = startPage && b === startPage;
+    if (aStart !== bStart) return aStart ? -1 : 1;
+    const depthDiff = a.split('/').length - b.split('/').length;
+    if (depthDiff !== 0) return depthDiff;
     return a.localeCompare(b);
   });
 
   const usedRoutes = new Set();
   const pageRoutes = new Map();
-  for (const rel of htmlFiles) pageRoutes.set(rel, NH.routeFor(rel, usedRoutes));
+  if (!isRootIdx(htmlFiles[0])) {
+    usedRoutes.add('/');
+    pageRoutes.set(htmlFiles[0], '/');
+  }
+  for (const rel of htmlFiles) {
+    if (!pageRoutes.has(rel)) pageRoutes.set(rel, NH.routeFor(rel, usedRoutes));
+  }
   const assetSet = new Set(assetFiles);
 
   fs.mkdirSync(targetDir, { recursive: true });

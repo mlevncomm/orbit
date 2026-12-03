@@ -125,3 +125,30 @@ test('convertToNextjs: çok sayfalı klonu App Router projesine dönüştürür 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('convertToNextjs: kök index.html olmadan alt yol başlangıç sayfasını "/" rotasına bağlar', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-nextjs-subpath-'));
+  const cloneDir = path.join(tmp, 'ornek.com_20261203-1320');
+  const nextDir = `${cloneDir}-nextjs`;
+  try {
+    fs.mkdirSync(path.join(cloneDir, 'demo', 'v2'), { recursive: true });
+    fs.mkdirSync(path.join(cloneDir, 'css'), { recursive: true });
+    fs.writeFileSync(path.join(cloneDir, 'css', 'site.css'), 'body{color:#222}');
+    fs.writeFileSync(path.join(cloneDir, '_orbit-ozet.json'), JSON.stringify({ baslangicSayfa: 'demo/v2/index.html' }));
+    fs.writeFileSync(path.join(cloneDir, 'demo', 'v2', 'index.html'), `<!DOCTYPE html>
+      <html><head><title>Demo V2</title><link rel="stylesheet" href="../../css/site.css"></head>
+      <body><h1>Alt Yol Demo</h1><a href="./index.html">Yenile</a></body></html>`);
+
+    const res = await convertToNextjs(cloneDir, { install: false });
+    assert.deepEqual(res.routes, ['/']);
+    assert.ok(fs.existsSync(path.join(nextDir, 'src', 'app', 'page.jsx')));
+    assert.ok(fs.existsSync(path.join(nextDir, 'src', 'content', 'index.html')));
+
+    const pageJsx = fs.readFileSync(path.join(nextDir, 'src', 'app', 'page.jsx'), 'utf8');
+    assert.match(pageJsx, /"\/assets\/css\/site\.css"/);
+    const content = fs.readFileSync(path.join(nextDir, 'src', 'content', 'index.html'), 'utf8');
+    assert.match(content, /href="\/"/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

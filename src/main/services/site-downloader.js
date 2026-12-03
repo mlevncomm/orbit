@@ -110,6 +110,46 @@ const H = {
     return e ? local + e : local;
   },
   isPageLike(u) { return !ASSET_EXT.test(u.pathname) && (PAGE_EXT.test(u.pathname) || !path.posix.extname(u.pathname)); },
+  detectChallenge(html) {
+    const src = String(html || '');
+    const title = (src.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').trim();
+    const marker = /cdn-cgi\/challenge-platform|cf-turnstile|cf-chl-|hcaptcha\.com|recaptcha\/api|datadome|perimeterx/i.test(src);
+    if (/^(just a moment|attention required|verify you are human|access denied|checking your browser)/i.test(title) && marker) {
+      return 'Hedef site bot koruması / doğrulama ekranı (ör. Cloudflare) döndürdüğü için gerçek içerik alınamadı. Bu tür koruma ekranları atlatılamaz.';
+    }
+    const text = src
+      .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text.length < 600 && /(verify you are human|enable javascript and cookies to continue|checking if the site connection is secure|attention required!\s*\|\s*cloudflare)/i.test(text)) {
+      return 'Hedef site bot koruması / doğrulama ekranı (ör. Cloudflare) döndürdüğü için gerçek içerik alınamadı. Bu tür koruma ekranları atlatılamaz.';
+    }
+    return null;
+  },
+  detectWrapperIframe(html, baseUrl) {
+    const src = String(html || '');
+    const base = typeof baseUrl === 'string' ? new URL(baseUrl) : baseUrl;
+    const iframes = [];
+    for (const m of src.matchAll(/<iframe\b[^>]*?(?<![-\w])src\s*=\s*("([^"]*)"|'([^']*)')/gi)) {
+      const raw = H.unent((m[2] ?? m[3] ?? '').trim());
+      if (!raw) continue;
+      let abs;
+      try { abs = new URL(raw, base); } catch { continue; }
+      if (!/^https?:$/.test(abs.protocol) || H.sameSite(abs.host, base.host)) continue;
+      if (/(youtube\.com|youtu\.be|vimeo\.com|google\.com\/maps|doubleclick\.net|googletagmanager\.com)/i.test(abs.host + abs.pathname)) continue;
+      iframes.push({ tag: m[0], href: abs.href });
+    }
+    if (!iframes.length) return null;
+    if (iframes.some((x) => /full-screen-preview|preview-frame|demo-frame/i.test(x.tag))) return iframes[0].href;
+    let sameLinks = 0;
+    for (const m of src.matchAll(/<a\b[^>]*?\bhref\s*=\s*("([^"]*)"|'([^']*)')/gi)) {
+      const raw = H.unent((m[2] ?? m[3] ?? '').trim());
+      if (!raw || raw.startsWith('#')) continue;
+      try { const u = new URL(raw, base); if (/^https?:$/.test(u.protocol) && H.sameSite(u.host, base.host)) sameLinks++; } catch {}
+    }
+    return sameLinks <= 3 ? iframes[0].href : null;
+  },
 };
 
 class SiteDownloader extends EventEmitter {
@@ -123,7 +163,7 @@ class SiteDownloader extends EventEmitter {
       pages: j.pagesDone, pageLimit: j.opts.maxPages, queued: j.pageQueue.length, assets: j.assetsDone,
       bytes: j.bytes, errors: j.errors.length, errorList: j.errors.slice(-20), current: j.current, startedAt: j.startedAt, endedAt: j.endedAt || null,
       mode: j.opts.render ? 'render' : 'fast', scripts: j.opts.scripts,
-      phase: j.phase, similarity: j.similarity || null, nextjs: j.nextjs || null, failReason: j.failReason || null,
+      phase: j.phase, similarity: j.similarity || null, nextjs: j.nextjs || null, startPage: j.startPage || null, warning: j.warning || null, failReason: j.failReason || null,
     };
   }
   emitStatus() { const now = Date.now(); if (now - (this.lastEmit || 0) > 250 || this.job.state !== 'running') { this.lastEmit = now; this.emit('status', this.snapshot()); } }
@@ -157,7 +197,7 @@ class SiteDownloader extends EventEmitter {
       pageQueue: [{ u, depth: 0 }], seenPages: new Set([u.href]), seenAssets: new Set(), assetQueue: [],
       pages: new Map(), pageAliases: new Map(), cssFiles: new Map(), pagesDone: 0, assetsDone: 0, bytes: 0, errors: [], current: u.href,
       cancelled: false, phase: 'pages',
-      assetPaths: new Map(), assetReferers: new Map(), shots: new Map(), similarity: null, nextjs: null,
+      assetPaths: new Map(), assetReferers: new Map(), shots: new Map(), similarity: null, nextjs: null, startPage: null, warning: null,
     };
     log.info(`Site indirme başladı: ${u.href} (en çok ${opts.maxPages} sayfa, derinlik ${opts.maxDepth})`);
     this.run().catch((e) => { this.job.state = 'error'; this.job.errors.push({ url: this.job.current, error: e.message }); this.job.endedAt = Date.now(); this.emitStatus(); log.warn('Site indirme hatası', e); });
@@ -265,6 +305,7 @@ class SiteDownloader extends EventEmitter {
           const origLocal = H.localPath(u, j.host, true);
           const local = H.localPath(finalUrl, j.host, true);
           if (origLocal !== local) j.pageAliases.set(origLocal, local);
+          if (!j.startPage) j.startPage = local;
           j.pages.set(local, { url: finalUrl, html });
           if (rendered) {
             j.shots.set(local, rendered.shot);
@@ -287,6 +328,19 @@ class SiteDownloader extends EventEmitter {
         } catch (e) { j.errors.push({ url: u.href, error: e.message }); }
         this.emitStatus();
         await sleep(j.opts.delayMs);
+      }
+
+      if (j.startPage && j.pages.has(j.startPage)) {
+        const startRec = j.pages.get(j.startPage);
+        const challengeMsg = H.detectChallenge(startRec.html);
+        if (challengeMsg) {
+          j.warning = challengeMsg;
+        } else if (j.pagesDone === 1) {
+          const iframeUrl = H.detectWrapperIframe(startRec.html, startRec.url);
+          if (iframeUrl) {
+            j.warning = `Bu sayfa başka bir adresi tam ekran çerçeve (iframe) içinde gösteriyor: ${iframeUrl} — Site sana aitse veya iznin varsa doğrudan bu adresi klonla.`;
+          }
+        }
       }
 
       // 2) Dosyalar (CSS içindekiler de kuyruğa girer), 6 paralel
@@ -394,6 +448,7 @@ class SiteDownloader extends EventEmitter {
         try {
           j.nextjs = await convertToNextjs(j.dir, {
             host: j.host,
+            startPage: j.startPage,
             install: true,
             onProgress: (msg) => { j.current = msg; this.emitStatus(); },
           });
@@ -404,7 +459,7 @@ class SiteDownloader extends EventEmitter {
       }
 
       // 6) Özet ve zip
-      const summary = { kaynak: j.start, indirilme: new Date().toISOString(), sayfa: j.pagesDone, dosya: j.assetsDone, boyutMB: +(j.bytes / 1048576).toFixed(1), hatalar: j.errors, yontem: j.opts.render ? 'tarayıcıda çizim' : 'yalnızca HTML', betikler: j.opts.scripts, benzerlik: j.similarity, nextjs: j.nextjs, arac: 'Orbit Site Klonlayıcı · wexon.dev' };
+      const summary = { kaynak: j.start, indirilme: new Date().toISOString(), sayfa: j.pagesDone, dosya: j.assetsDone, boyutMB: +(j.bytes / 1048576).toFixed(1), hatalar: j.errors, yontem: j.opts.render ? 'tarayıcıda çizim' : 'yalnızca HTML', betikler: j.opts.scripts, benzerlik: j.similarity, nextjs: j.nextjs, baslangicSayfa: j.startPage, uyari: j.warning, arac: 'Orbit Site Klonlayıcı · wexon.dev' };
       fs.writeFileSync(path.join(j.dir, '_orbit-ozet.json'), JSON.stringify(summary, null, 2));
       if (j.cancelled) { j.state = 'cancelled'; }
       else if (!j.pagesDone) {

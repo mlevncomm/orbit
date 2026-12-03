@@ -88,3 +88,15 @@ test('klonlama izin onayı olmadan başlamaz', async () => {
   const dl = require('../../src/main/services/site-downloader');
   await assert.rejects(() => dl.start('https://ornek.com', {}), /izin/);
 });
+
+test('bot koruması ve tam ekran iframe sarmalayıcı tespiti', () => {
+  const cf = `<html><head><title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></head><body><p>Enable JavaScript and cookies to continue</p></body></html>`;
+  assert.match(H.detectChallenge(cf), /bot koruması/i);
+  assert.equal(H.detectChallenge('<html><head><title>Ana Sayfa</title></head><body><h1>Merhaba</h1></body></html>'), null);
+
+  const tf = `<html><body><iframe class="full-screen-preview__frame" src="https://demo.vendor.com/eduex/"></iframe></body></html>`;
+  assert.equal(H.detectWrapperIframe(tf, 'https://preview.themeforest.net/item/eduex/full_screen_preview/60443921'), 'https://demo.vendor.com/eduex/');
+
+  const yt = `<html><body><nav><a href="/a">1</a><a href="/b">2</a><a href="/c">3</a><a href="/d">4</a></nav><iframe src="https://www.youtube.com/embed/123"></iframe></body></html>`;
+  assert.equal(H.detectWrapperIframe(yt, 'https://site.com/'), null);
+});
